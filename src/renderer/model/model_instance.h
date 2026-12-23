@@ -97,6 +97,11 @@ struct Actor {
     // than trusting a degenerate one.
     ModelBounds bounds;
 
+    // The box around the vertices alone. `bounds` may cover every animation a
+    // model has — for StarCraft II that includes its death, which can be
+    // several times the size of the model standing still.
+    ModelBounds meshBounds;
+
     // Which shading model draws this actor's surfaces, when it is not the one
     // the active profile selects. `None` means "ask the profile", which is
     // every Warcraft III actor.

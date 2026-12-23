@@ -243,6 +243,9 @@ public:
     void SetPitch(f32);
     void SetYaw(f32);
     void SetDistance(f32);
+    /// @brief Let the camera go further out than usual, until `Reset`. Move
+    ///        the far plane to match with @ref SetClip.
+    void SetMaxDistance(f32);
     void SetTarget(f32 x, f32 y, f32 z);
     /// @brief Apply a mouse-drag rotation (orbital mode).
     void Rotate(i32 dx, i32 dy);
@@ -368,6 +371,16 @@ public:
     /// @bind skip — `ContentRef` holds a `std::string`, a value-parameter
     ///              shape neither emitter marshals.
     ActorHandle SpawnUnitFromRef(const ContentRef& ref);
+    /// @brief Name the external animation files (`.m3a`) a StarCraft II model
+    ///        uses, before spawning it.
+    ///
+    /// For a host whose content provider cannot list files: the engine
+    /// otherwise finds them in the game's own catalog. Applies to later spawns
+    /// of exactly @p modelPath. No effect in a build without `.m3` support.
+    /// @param files Paths the content provider can read, in catalog order.
+    /// @bind skip — `std::vector<std::string>` is not a parameter shape the
+    ///              emitters marshal.
+    void SetModelAnimations(const std::string& modelPath, const std::vector<std::string>& files);
     /// @brief Spawn an actor from a custom @ref IModelSource.
     /// @param source            Implementation that produces the static
     ///                          snapshot and per-frame animation.

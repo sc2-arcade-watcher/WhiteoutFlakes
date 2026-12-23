@@ -311,8 +311,15 @@ void Sc2ModelCatalog::SetContentProvider(io::IContentProvider* provider) {
 
 void Sc2ModelCatalog::Clear() {
     byModel_.clear();
+    hostAnimations_.clear();
     loaded_ = false;
     cache_.clear();
+}
+
+void Sc2ModelCatalog::SetHostAnimations(const ContentRef& modelRef,
+                                        std::vector<std::string> files) {
+    if (modelRef.IsPath() && !modelRef.path.empty())
+        hostAnimations_[Normalize(modelRef.path)] = std::move(files);
 }
 
 bool Sc2ModelCatalog::Prewarm(io::ProgressMonitor* progress) {
@@ -500,6 +507,8 @@ const std::vector<std::string>& Sc2ModelCatalog::AnimationsFor(const ContentRef&
     if (!modelRef.IsPath() || modelRef.path.empty())
         return kNone;
     const std::string norm = Normalize(modelRef.path);
+    if (const auto it = hostAnimations_.find(norm); it != hostAnimations_.end())
+        return it->second;
     const std::string_view tail = AssetTail(norm);
     if (!tail.empty()) {
         const auto it = byModel_.find(std::string(tail));
@@ -519,7 +528,9 @@ usize Sc2ModelCatalog::Apply(io::M3ModelAdapter& adapter, const ContentRef& mode
         return 0;
     // A host that never prewarmed still gets the right answer, just on this
     // thread. Cheap on the second model: Build sets loaded_ before it works.
-    Build(nullptr);
+    // Not needed at all for a model the host has already answered for.
+    if (!hostAnimations_.contains(Normalize(modelRef.path)))
+        Build(nullptr);
 
     const std::vector<std::string>& wanted = AnimationsFor(modelRef);
     if (wanted.empty())

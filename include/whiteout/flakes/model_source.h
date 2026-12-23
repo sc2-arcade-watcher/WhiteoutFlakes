@@ -51,6 +51,28 @@ struct ModelBounds {
     bool valid = false;
 };
 
+/// @brief The box around every mesh's vertices in bind pose. Not valid for a
+///        model with none.
+inline ModelBounds MeshBounds(const std::vector<MeshData>& meshes) {
+    ModelBounds b;
+    for (const MeshData& mesh : meshes) {
+        for (const Vector3f& p : mesh.positions) {
+            if (!b.valid) {
+                b.min = b.max = p;
+                b.valid = true;
+                continue;
+            }
+            b.min.x = (p.x < b.min.x) ? p.x : b.min.x;
+            b.min.y = (p.y < b.min.y) ? p.y : b.min.y;
+            b.min.z = (p.z < b.min.z) ? p.z : b.min.z;
+            b.max.x = (p.x > b.max.x) ? p.x : b.max.x;
+            b.max.y = (p.y > b.max.y) ? p.y : b.max.y;
+            b.max.z = (p.z > b.max.z) ? p.z : b.max.z;
+        }
+    }
+    return b;
+}
+
 struct ModelData {
     std::vector<MeshData> meshes;
     std::vector<TextureData> textures;
@@ -222,23 +244,7 @@ public:
     /// sequence extents bound the model as it actually *moves*, which is a
     /// bigger and more useful box than the bind pose.
     virtual ModelBounds GetBounds() {
-        ModelBounds b;
-        for (const MeshData& mesh : GetMeshes()) {
-            for (const Vector3f& p : mesh.positions) {
-                if (!b.valid) {
-                    b.min = b.max = p;
-                    b.valid = true;
-                    continue;
-                }
-                b.min.x = (p.x < b.min.x) ? p.x : b.min.x;
-                b.min.y = (p.y < b.min.y) ? p.y : b.min.y;
-                b.min.z = (p.z < b.min.z) ? p.z : b.min.z;
-                b.max.x = (p.x > b.max.x) ? p.x : b.max.x;
-                b.max.y = (p.y > b.max.y) ? p.y : b.max.y;
-                b.max.z = (p.z > b.max.z) ? p.z : b.max.z;
-            }
-        }
-        return b;
+        return MeshBounds(GetMeshes());
     }
 
     /// @brief Default `Build()` — calls each `GetXxx` once and aggregates

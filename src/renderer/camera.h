@@ -58,13 +58,14 @@ public:
         fovDiagonal_ = kDefaultFovDiagonal;
         zNear_ = kDefaultNearZ;
         zFar_ = kDefaultFarZ;
+        maxDistance_ = kMaxDistance;
         directPosition_ = {0.f, 0.f, 0.f};
         directTarget_ = {0.f, 0.f, 0.f};
     }
 
     void SetFromModel(f32 boundsRadius) {
         distance_ = (std::max)(boundsRadius * 2.0f, kDefaultDistance);
-        distance_ = std::clamp(distance_, kMinDistance, kMaxDistance);
+        distance_ = std::clamp(distance_, kMinDistance, maxDistance_);
     }
 
     void Rotate(i32 dx, i32 dy) {
@@ -86,11 +87,11 @@ public:
     void Zoom(i32 delta) {
         f32 factor = distance_ / kFactorRelDist;
         distance_ -= delta * factor;
-        distance_ = std::clamp(distance_, kMinDistance, kMaxDistance);
+        distance_ = std::clamp(distance_, kMinDistance, maxDistance_);
     }
     void ZoomSmooth(f32 amount) {
         distance_ -= amount;
-        distance_ = std::clamp(distance_, kMinDistance, kMaxDistance);
+        distance_ = std::clamp(distance_, kMinDistance, maxDistance_);
     }
 
     f32 GetPitch() const {
@@ -120,8 +121,13 @@ public:
     void SetYaw(f32 y) {
         yaw_ = y;
     }
+    /// How far out zooming may go, until the next Reset. For a model too big to
+    /// fit within kMaxDistance; the far plane has to be moved to match.
+    void SetMaxDistance(f32 d) {
+        maxDistance_ = (std::max)(d, kMaxDistance);
+    }
     void SetDistance(f32 d) {
-        distance_ = std::clamp(d, kMinDistance, kMaxDistance);
+        distance_ = std::clamp(d, kMinDistance, maxDistance_);
     }
     void SetTarget(f32 x, f32 y, f32 z) {
         target_ = {x, y, z};
@@ -302,6 +308,7 @@ private:
     f32 fovDiagonal_ = kDefaultFovDiagonal;
     f32 zNear_ = kDefaultNearZ;
     f32 zFar_ = kDefaultFarZ;
+    f32 maxDistance_ = kMaxDistance;
 };
 
 } // namespace whiteout::flakes::renderer

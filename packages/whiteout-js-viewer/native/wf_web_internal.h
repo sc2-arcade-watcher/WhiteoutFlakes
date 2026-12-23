@@ -24,6 +24,8 @@ struct WfRenderer {
     struct AssetNeed { int kind; int subKind; std::string path; };
     std::vector<AssetNeed> lastNeeds;
     bool inited = false;
+    // Off for a host with no Warcraft III content, whose tables never arrive.
+    bool eventData = true;
     // LoadEventDataFiles retry throttle (see wf_tick).
     std::uint32_t eventDataRetryTick = 0;
     // Mirrors desktop viewer's activeCameraPresetIdx_ + animator pair.

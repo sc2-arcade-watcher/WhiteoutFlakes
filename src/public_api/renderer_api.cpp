@@ -33,6 +33,11 @@
 #include "renderer/render_settings.h"
 #include "renderer/scene_manager.h"
 #include "renderer/shadow/shadow_service.h"
+#if WDX_ENABLE_M3
+#include "renderer/profiles/sc2_heroes/sc2_model_catalog.h"
+#endif
+
+#include <algorithm>
 
 namespace whiteout::flakes {
 
@@ -295,6 +300,9 @@ void CameraView::SetYaw(f32 y) {
 void CameraView::SetDistance(f32 d) {
     Cam(impl_, cam_).SetDistance(d);
 }
+void CameraView::SetMaxDistance(f32 d) {
+    Cam(impl_, cam_).SetMaxDistance(d);
+}
 void CameraView::SetTarget(f32 x, f32 y, f32 z) {
     Cam(impl_, cam_).SetTarget(x, y, z);
 }
@@ -413,6 +421,16 @@ void SettingsView::SetRenderMode(RenderMode m) {
 ActorHandle LoaderView::SpawnUnitFromRef(const ContentRef& ref) {
     auto* a = Svc(impl_).Loader().SpawnUnit(ref);
     return a ? a->handle : 0;
+}
+
+void LoaderView::SetModelAnimations(const std::string& modelPath,
+                                    const std::vector<std::string>& files) {
+#if WDX_ENABLE_M3
+    Svc(impl_).Loader().Sc2Catalog().SetHostAnimations(ContentRef::FromPath(modelPath), files);
+#else
+    (void)modelPath;
+    (void)files;
+#endif
 }
 
 ActorHandle LoaderView::SpawnEffect(const std::string& path) {
@@ -681,6 +699,28 @@ DebugViewFamily ActorView::DebugFamily() const {
     return Svc(impl_).DebugFamilyOf(handle_);
 }
 
+bool ActorView::ModelBounds(Vector3f& outMin, Vector3f& outMax) const {
+    auto* a = FindActor(impl_, handle_);
+    if (!a)
+        return false;
+    const auto& bounds = a->meshBounds.valid ? a->meshBounds : a->bounds;
+    if (!bounds.valid)
+        return false;
+    Vector3f lo = bounds.min, hi = bounds.max;
+    // Same conversion as tools/common's FrameCameraToModel: a signed axis
+    // permutation can swap which corner is the minimum.
+    if (a->sourceSpace != kDefaultCoordSpace) {
+        const Vector3f p = CoordinateSystem::ToDefault(a->sourceSpace, lo);
+        const Vector3f q = CoordinateSystem::ToDefault(a->sourceSpace, hi);
+        lo = {(std::min)(p.x, q.x), (std::min)(p.y, q.y), (std::min)(p.z, q.z)};
+        hi = {(std::max)(p.x, q.x), (std::max)(p.y, q.y), (std::max)(p.z, q.z)};
+    }
+    const f32 s = a->worldScale > 0.0f ? a->worldScale : 1.0f;
+    outMin = {lo.x * s, lo.y * s, lo.z * s};
+    outMax = {hi.x * s, hi.y * s, hi.z * s};
+    return true;
+}
+
 bool ActorView::EffectBounds(i32 emitterId, Vector3f& outMin, Vector3f& outMax) const {
     // Reads the ACTIVE scene's corn service, so a multi-scene host must
     // publish the effect's scene before asking.
@@ -739,6 +779,10 @@ i32 ActorView::ActiveSequenceIndex() const {
 void ActorView::SetActiveSequence(i32 i) {
     if (auto* a = FindActor(impl_, handle_))
         a->animation.SetActiveSequenceIndex(i);
+}
+void ActorView::RestartSequence() {
+    if (auto* a = FindActor(impl_, handle_))
+        a->animation.Playlist().Restart(a->cursor.actorTimeMs);
 }
 i32 ActorView::AnimationTimeMs() const {
     auto* a = FindActor(impl_, handle_);

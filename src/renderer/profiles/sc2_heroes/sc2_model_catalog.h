@@ -102,6 +102,15 @@ public:
     ///         rejects a repeat by label).
     usize Apply(io::M3ModelAdapter& adapter, const ContentRef& modelRef);
 
+    /// @brief State @p modelRef's animation files instead of deriving them.
+    ///
+    /// For a host whose provider cannot list files and so has no GameData to
+    /// build from — the web viewer, which gets the answer from its server.
+    /// Consulted before the index, for this exact path only; an empty list
+    /// means the model has none. Outlives a provider change: it is the host's
+    /// statement, not something read from an install.
+    void SetHostAnimations(const ContentRef& modelRef, std::vector<std::string> files);
+
     /// @brief The animation files @p modelRef names, in catalog order, for a
     ///        host that wants to show or undo what Apply did.
     ///
@@ -143,6 +152,8 @@ private:
     /// provider that cannot say, and then nothing is cached.
     std::string installKey_;
     Index byModel_;
+    /// What SetHostAnimations was told, keyed on the whole normalised path.
+    Index hostAnimations_;
     bool loaded_ = false;
     /// Indexes already built, newest first. Small and fixed: a session reaches
     /// two of these (the host's provider and the Storage Explorer's), and the

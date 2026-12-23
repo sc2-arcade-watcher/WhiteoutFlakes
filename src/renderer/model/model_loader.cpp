@@ -2201,6 +2201,7 @@ Actor* ModelLoader::SpawnUnitFromSource(std::shared_ptr<IModelSource> source,
     // The template path stamps these from ModelTemplate; this one has no
     // template, so it takes them from the same Build() snapshot.
     actor->bounds = data.bounds;
+    actor->meshBounds = MeshBounds(data.meshes);
     // Only `.m3` and `.app` carry cloth, and both spawn here — the template
     // path never sees a source with a soft-body solver behind it.
     for (auto& c : data.clothOverlays) {

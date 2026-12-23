@@ -137,7 +137,7 @@ void wf_tick(WfRenderer* h, float dtSeconds) {
     if (cp) cp->Pump();
     // Throttle event-data retries to ~2 Hz — running per-frame floods
     // the log with "X.slk: not found" while JS catches up.
-    if (cp) {
+    if (cp && h->eventData) {
         // Skip the retry once all tables populated — force=true
         // bypasses the early-out and re-clears+parses every 30 frames.
         const bool allLoaded =
@@ -155,6 +155,11 @@ void wf_tick(WfRenderer* h, float dtSeconds) {
     h->renderer.Scene().Update(dtSeconds);
     h->renderer.Tick(dtSeconds);
     wf_web::UpdateAnimatedCameraPreset(h);
+}
+
+// Whether to keep looking for Warcraft III's event tables (splats, sounds).
+void wf_set_event_data_enabled(WfRenderer* h, int on) {
+    if (h) h->eventData = on != 0;
 }
 
 void wf_render(WfRenderer* h) {

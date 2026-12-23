@@ -6,7 +6,9 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <sstream>
 #include <string>
+#include <vector>
 
 using wf_web::WfRenderer;
 
@@ -31,6 +33,18 @@ extern "C" {
 void wf_set_pe1_base(WfRenderer* h, const char* basePath) {
     if (!h || !basePath) return;
     h->renderer.Scene().SetPE1BasePath(std::filesystem::path(basePath));
+}
+
+// The `.m3a` files a StarCraft II model uses, newline-separated and already in
+// the provider. The engine cannot find them itself here: that takes listing the
+// game's data files. Call before wf_spawn_unit with the same path.
+void wf_set_model_animations(WfRenderer* h, const char* modelPath, const char* files) {
+    if (!h || !modelPath || !files) return;
+    std::vector<std::string> list;
+    std::istringstream in(files);
+    for (std::string line; std::getline(in, line);)
+        if (!line.empty()) list.push_back(line);
+    h->renderer.Loader().SetModelAnimations(modelPath, list);
 }
 
 uint32_t wf_spawn_unit(WfRenderer* h, const char* mdxPath) {
@@ -86,6 +100,13 @@ void wf_actor_set_sequence(WfRenderer* h, uint32_t actor, int seqIdx) {
     if (av.IsValid()) av.SetActiveSequence(seqIdx);
 }
 
+// Play the current sequence from its start; setting it again is ignored.
+void wf_actor_restart_sequence(WfRenderer* h, uint32_t actor) {
+    if (!h) return;
+    auto av = h->renderer.Actor(actor);
+    if (av.IsValid()) av.RestartSequence();
+}
+
 // 0=SD, 1=HD. JS forwards into wf_set_render_mode after spawn.
 int wf_actor_preferred_render_mode(WfRenderer* h, uint32_t actor) {
     if (!h) return 0;
@@ -104,7 +125,8 @@ int wf_actor_debug_family(WfRenderer* h, uint32_t actor) {
     return av.DebugFamily() == whiteout::flakes::DebugViewFamily::Pbr ? 1 : 0;
 }
 
-// mode 0 → ignoreNonLooping=true (clamp at last frame); 1/2 both loop.
+// mode 0 → every sequence repeats, even one authored to play once; 1/2 → as
+// authored, so a one-shot holds its last frame.
 void wf_actor_set_loop_mode(WfRenderer* h, uint32_t actor, int mode) {
     if (!h) return;
     auto av = h->renderer.Actor(actor);

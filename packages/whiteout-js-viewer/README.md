@@ -96,12 +96,12 @@ array of candidates, tried in order until one answers.
 **Viewer** — `init` · `load` · `loadModel` · `setPathSolver` · `setBackground` ·
 `setHdMode` / `setForceHd` · `setLightingMode` · `setShowGrid` ·
 `setShadowsEnabled` · `setBloomEnabled` · `setDebugView` · `setTimeOfDay` ·
-`setDayNightAnimate` · `setIblMode` · `resetCamera` · `zoomBy` · `zoomScale` ·
+`setDayNightAnimate` · `setIblMode` · `resetCamera` · `fitCamera` · `rotateBy` · `assetCounts` · `zoomBy` · `zoomScale` ·
 `clearSplats` · `retryUnloadedAssets` · `getFps` · `toBlob` · `dispose`
 
 **Instance** — `setLocation` · `move` · `setRotation` · `setScale` ·
 `setUniformScale` · `setTransformation` · `resetTransformation` ·
-`setSequence(idOrName)` · `setSequenceLoopMode` · `setAnimationTimeMs` ·
+`setSequence(idOrName)` · `restartSequence` · `setSequenceLoopMode` · `setAnimationTimeMs` ·
 `setTeamColor` · `getSequences` · `getSequenceRarities` · `getCameraPresets` ·
 `activateCameraPreset` · `show` · `hide` · `detach`
 

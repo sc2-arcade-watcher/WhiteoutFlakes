@@ -169,7 +169,9 @@ async function fetchAndApplyImpl(viewer, pathSolver, kind, subKind, relPath) {
 export async function fetchAndApplyAsset(viewer, pathSolver, kind, subKind, relPath) {
     if (viewer._onFetchStart) viewer._onFetchStart(relPath);
     try {
-        return await fetchAndApplyImpl(viewer, pathSolver, kind, subKind, relPath);
+        const outcome = await fetchAndApplyImpl(viewer, pathSolver, kind, subKind, relPath);
+        if (outcome === FETCH_FAILED && viewer._onFetchMissing) viewer._onFetchMissing(relPath);
+        return outcome;
     } finally {
         if (viewer._onFetchEnd) viewer._onFetchEnd(relPath);
     }

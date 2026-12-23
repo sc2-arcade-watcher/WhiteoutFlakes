@@ -2,7 +2,7 @@
 // asset fetch pump; WASM owns the renderer and AssetManager. API mirrors
 // mdx-m3-viewer's shape so host pages can swap backends.
 
-import { Instance, Model, Scene, TEAM_COLORS, TEAM_COLOR_NAMES,
+import { Instance, Model, Scene, spawnKey, TEAM_COLORS, TEAM_COLOR_NAMES,
          EFFECT_EXTENSIONS, isEffectPath,
          MODEL_EXTENSIONS, isModelPath } from './wf-instance.js';
 import { pumpAssetNeeds, retryFailedAssets } from './wf-asset-pump.js';
@@ -116,6 +116,12 @@ export class WhiteoutViewer {
         // (see `setForceHd` / `_reconcileRenderMode`). Bootstrap in HD so
         // the very first load fetches HD deps.
         this._forceHd = options.forceHd === true;
+        // `options.engineAssets: false` skips Warcraft III's shared files
+        // (day/night rig, IBL probes, event tables), which only it uses.
+        this._engineAssets = options.engineAssets !== false;
+        // `options.modelCache`: fetch cache mode for model files. 'default'
+        // suits a server whose URLs are versioned.
+        this._modelCache = options.modelCache || 'no-store';
         this.hdMode = this._forceHd;
         // Hive's CASC mirror. URL policy lives in hive-resolve.js — see
         // there for why there are two routes and when each one applies.
@@ -182,7 +188,8 @@ export class WhiteoutViewer {
         // wf_init reads them via ReadFile.
         trace('prefetching BLS shader bundles…');
         await prefetchShaders(this);
-        await prefetchEngineAssets(this);
+        if (this._engineAssets) await prefetchEngineAssets(this);
+        else this._module._wf_set_event_data_enabled(this._handle, 0);
         trace('assets prefetched (' +
               this._module._wf_provider_count(this._handle) + ' files in provider)');
 
@@ -371,8 +378,10 @@ export class WhiteoutViewer {
     // surfaces after load(). Returns one URL or a fallback chain.
     setPathSolver(solver) { this._lazySolver = solver; }
 
-    // Per-dep progress hooks — start when queued, end when resolved.
-    setFetchHooks({ start, end } = {}) {
+    // Per-dep progress hooks — start when queued, end when resolved, missing
+    // when no candidate URL had it (again on each later retry that fails).
+    setFetchHooks({ start, end, missing } = {}) {
+        this._onFetchMissing = typeof missing === 'function' ? missing : null;
         this._onFetchStart = typeof start === 'function' ? start : null;
         this._onFetchEnd   = typeof end   === 'function' ? end   : null;
     }
@@ -489,8 +498,9 @@ export class WhiteoutViewer {
     // mdx-m3-viewer-shape load. `src` is opaque; the solver returns its
     // URL (and the URL of every dep). With none passed, the one from
     // setPathSolver() is used; with neither, deps resolve relative to
-    // `src`'s directory.
-    async load(src, pathSolver = null) {
+    // `src`'s directory. `animations` lists the `.m3a` files a StarCraft II
+    // model uses; the model itself does not name them.
+    async load(src, pathSolver = null, { animations = null } = {}) {
         if (!this._handle) throw new Error('viewer not initialised');
 
         // A relative fallback left by an earlier load points at that model's
@@ -526,7 +536,7 @@ export class WhiteoutViewer {
         const model = new Model(this, src);
         if (!this._models) this._models = [];
         this._models.push(model);
-        model._loadPromise = this._loadInternal(src, pathSolver, model);
+        model._loadPromise = this._loadInternal(src, pathSolver, model, animations);
         await model._loadPromise;
         return model;
     }
@@ -549,7 +559,28 @@ export class WhiteoutViewer {
     }
 
     resetCamera() {
+        // Back to the fitted view once a host has asked for one.
+        if (this.fitCamera(this._fitted)) return;
         if (this._handle) this._module._wf_camera_reset(this._handle);
+    }
+    // Turn the camera as a drag of this many pixels would.
+    rotateBy(dx, dy) {
+        if (this._handle) this._module._wf_camera_rotate(this._handle, dx | 0, dy | 0);
+    }
+    // How many assets the scene wants, and how many have arrived.
+    assetCounts() {
+        if (!this._handle) return { wanted: 0, loaded: 0 };
+        const stat = (i) => this._module._wf_assets_stat(this._handle, i);
+        return { wanted: stat(0), loaded: stat(1) };
+    }
+    // Frame all of `instance` in the canvas, from the default angle. False
+    // when the model carries no size to fit, which leaves the camera alone.
+    // From then on resetCamera() and a double-click return to this view.
+    fitCamera(instance) {
+        if (!this._handle || !instance || !instance._handle) return false;
+        this._fitted = instance;
+        const aspect = this.canvas.width / Math.max(1, this.canvas.height);
+        return this._module._wf_camera_fit(this._handle, instance._handle, aspect) === 1;
     }
     // Wheel-equivalent zoom in detent steps; positive pulls the camera in.
     // For on-screen +/- buttons, where there is no wheel to listen to.
@@ -590,7 +621,7 @@ export class WhiteoutViewer {
 
     // ---- model load internals -----------------------------------------
 
-    async _loadInternal(src, pathSolver, model) {
+    async _loadInternal(src, pathSolver, model, animations) {
         const log = (s) => console.log('[wf]', s);
         // Stamps every need this load queues. The asset pump dispatches
         // the highest generation first, so switching models mid-fetch
@@ -599,10 +630,10 @@ export class WhiteoutViewer {
         this._loadGeneration = (this._loadGeneration || 0) + 1;
         // Drain any deferred cleanup before spawning.
         this._module._wf_tick(this._handle, 0);
-        return this._loadInternalImpl(src, pathSolver, model, log);
+        return this._loadInternalImpl(src, pathSolver, model, log, animations);
     }
 
-    async _loadInternalImpl(src, pathSolver, model, log) {
+    async _loadInternalImpl(src, pathSolver, model, log, animations) {
         if (isEffectPath(src)) return this._loadEffectImpl(src, pathSolver, model, log);
         const M = this._module;
 
@@ -623,25 +654,12 @@ export class WhiteoutViewer {
         // object URL → Hive direct → /casc-contents/), same as the asset pump.
         // A directory pick resolves to a chain, so a bare fetch(chain) would
         // stringify the array into a bogus URL and 404 — try each in order.
-        let mdxCands = await Promise.resolve(pathSolver(src));
+        const mdxCands = await Promise.resolve(pathSolver(src));
         if (!mdxCands) throw new Error('pathSolver returned no URL for src: ' + src);
-        if (!Array.isArray(mdxCands)) mdxCands = [mdxCands];
-        let mdxBytes = null;
-        let mdxFrom = '';
-        for (const url of mdxCands) {
-            if (!url) continue;
-            log('load: fetching model ' + url);
-            try {
-                const r = await fetch(url, { cache: 'no-store' });
-                if (!r.ok) continue;
-                mdxBytes = new Uint8Array(await r.arrayBuffer());
-                mdxFrom = r.url || url;
-                break;
-            } catch (_) { /* try next candidate */ }
-        }
+        log('load: fetching model ' + src);
+        const mdxBytes = await this._fetchFirst(mdxCands);
         if (!mdxBytes) throw new Error('fetch model failed for all candidates: ' + src);
-        log('load: fetched model ' + mdxFrom);
-        const mdxKey = String(src).split(/[\\/]/).pop();
+        const mdxKey = spawnKey(src);
         this._putBytes(mdxKey, mdxBytes);
 
         // A World of Warcraft `.m2` is not self-contained the way an MDX/M3 is:
@@ -652,6 +670,9 @@ export class WhiteoutViewer {
         // model has no geometry, and it renders nothing. Pre-fetch them here.
         if (mdxKey.toLowerCase().endsWith('.m2'))
             await this._prefetchM2Skins(mdxKey, pathSolver, log);
+
+        const staged = animations
+            ? await this._stageAnimations(mdxKey, animations, pathSolver) : [];
 
         // PE1 emitter-child-MDX search base. Informational for Hive solvers.
         const srcDir = String(src).substring(0, String(src).lastIndexOf('/') + 1);
@@ -669,6 +690,7 @@ export class WhiteoutViewer {
             // After the reconcile, not before: a respawn re-enters SpawnUnit
             // and would need them back if the template cache had dropped it.
             M._wf_provider_evict(this._handle, keyPtr);
+            for (const path of staged) this._evict(path);
         } finally {
             M._free(keyPtr);
         }
@@ -851,6 +873,46 @@ export class WhiteoutViewer {
     // system requests (relative to the model, which in the browser has no
     // directory component). Legion+ models name skins by fileDataID in SFID and
     // need a listfile the browser cannot resolve — those still won't render.
+    // Bytes from the first candidate URL that answers, or null.
+    async _fetchFirst(candidates) {
+        for (const url of [candidates].flat()) {
+            if (!url) continue;
+            try {
+                const r = await fetch(url, { cache: this._modelCache });
+                if (r.ok) return new Uint8Array(await r.arrayBuffer());
+            } catch (_) { /* try next candidate */ }
+        }
+        return null;
+    }
+    // Put a model's `.m3a` files in the provider and name them to the engine,
+    // which reads them synchronously while spawning. Returns the staged paths.
+    // One that cannot be fetched costs its own sequences, not the model.
+    async _stageAnimations(modelKey, animations, pathSolver) {
+        const fetched = await Promise.all(animations.map(async (path) => ({
+            path, bytes: await this._fetchFirst(await pathSolver(path)),
+        })));
+        const staged = [];
+        for (const { path, bytes } of fetched) {
+            if (!bytes) { console.warn('[wf] animation file missing: ' + path); continue; }
+            this._putBytes(path, bytes);
+            staged.push(path);
+        }
+        const M = this._module;
+        const keyPtr = this._cstr(modelKey);
+        const listPtr = this._cstr(staged.join('\n'));
+        try {
+            M._wf_set_model_animations(this._handle, keyPtr, listPtr);
+        } finally {
+            M._free(keyPtr);
+            M._free(listPtr);
+        }
+        return staged;
+    }
+    _evict(path) {
+        const ptr = this._cstr(path);
+        this._module._wf_provider_evict(this._handle, ptr);
+        this._module._free(ptr);
+    }
     async _prefetchM2Skins(mdxKey, pathSolver, log) {
         const dot = mdxKey.lastIndexOf('.');
         const stem = dot >= 0 ? mdxKey.slice(0, dot) : mdxKey;
@@ -1027,7 +1089,7 @@ export class WhiteoutViewer {
         }, { passive: false });
 
         c.addEventListener('dblclick', () => {
-            if (this._handle) this._module._wf_camera_reset(this._handle);
+            this.resetCamera();
         });
         // Double-tap resets too — a touchscreen synthesises dblclick only
         // erratically, and it's the one recovery gesture worth having when
@@ -1036,7 +1098,7 @@ export class WhiteoutViewer {
             if (e.pointerType === 'mouse' || pointers.size) return;
             const now = e.timeStamp || performance.now();
             if (now - lastTapMs < 300 && this._handle) {
-                this._module._wf_camera_reset(this._handle);
+                this.resetCamera();
                 lastTapMs = 0;
             } else {
                 lastTapMs = now;

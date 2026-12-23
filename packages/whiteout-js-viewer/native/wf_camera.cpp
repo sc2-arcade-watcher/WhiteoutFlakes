@@ -3,6 +3,8 @@
 
 #include "wf_web_internal.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 using wf_web::WfRenderer;
@@ -37,6 +39,45 @@ void wf_camera_zoom_scale(WfRenderer* h, float scale) {
 void wf_camera_reset(WfRenderer* h) {
     if (!h) return;
     h->renderer.Camera().Reset();
+}
+
+// Frame the whole model for a canvas of this aspect, from a three-quarter view:
+// head-on, a building reads as flat.
+// Fits the bounding sphere, so nothing is cropped however the model is then
+// orbited, plus some room for it to move in. Returns 0, leaving the camera alone, for a model with no extent.
+int wf_camera_fit(WfRenderer* h, uint32_t actor, float aspect) {
+    if (!h || !(aspect > 0.0f)) return 0;
+    auto av = h->renderer.Actor(actor);
+    whiteout::flakes::Vector3f lo{}, hi{};
+    if (!av.IsValid() || !av.ModelBounds(lo, hi)) return 0;
+
+    const float dx = hi.x - lo.x, dy = hi.y - lo.y, dz = hi.z - lo.z;
+    const float radius = 0.5f * std::sqrt(dx * dx + dy * dy + dz * dz);
+    if (!(radius > 0.0f) || !std::isfinite(radius)) return 0;
+
+    // Half angles as Camera::ProjectionRH derives them from the diagonal one;
+    // the narrower is what crops.
+    using whiteout::flakes::CameraView;
+    const float halfV = 0.5f * CameraView::kDefaultFovDiagonal / std::sqrt(1.0f + aspect * aspect);
+    const float halfAngle = (std::min)(halfV, std::atan(aspect * std::tan(halfV)));
+
+    h->cameraPresetActor = 0;
+    h->cameraPresetIdx   = -1;
+    auto cam = h->renderer.Camera();
+    cam.Reset();
+    // Rotate works in drag pixels of 0.02 rad: 30 degrees around, and up to
+    // about 20 from the default 17.
+    cam.Rotate(-26, 3);
+    cam.SetTarget((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f);
+    const float distance = 1.15f * radius / std::sin(halfAngle);
+    // Skyboxes and cinematic sets are up to thousands of times a unit's size.
+    // Room to zoom out to twice the fit, and depth to still see all of it.
+    if (2.0f * distance + radius > CameraView::kDefaultFarZ) {
+        cam.SetMaxDistance(2.0f * distance);
+        cam.SetClip((std::max)(CameraView::kDefaultNearZ, distance * 1e-3f), 2.0f * distance + 2.0f * radius);
+    }
+    cam.SetDistance(distance);
+    return 1;
 }
 
 // Frame the orbital camera on a standalone effect's LIVE particle cloud.

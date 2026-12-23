@@ -15,6 +15,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "io/file_content_provider.h"
+#include "io/m3/m3_model_adapter.h"
 #include "renderer/profiles/sc2_heroes/sc2_model_catalog.h"
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/content_ref.h"
@@ -28,6 +29,7 @@
 using whiteout::flakes::ContentRef;
 using whiteout::flakes::ProductId;
 using whiteout::flakes::io::FileContentProvider;
+using whiteout::flakes::io::M3ModelAdapter;
 using whiteout::flakes::renderer::profiles::sc2_heroes::Sc2ModelCatalog;
 using whiteout::u8;
 
@@ -225,6 +227,39 @@ TEST_CASE("A catalog with no GameData in it is a normal state", "[sc2catalog]") 
     CHECK_FALSE(catalog.Prewarm());
     CHECK(catalog.ModelCount() == 0);
     CHECK(catalog.AnimationsFor(ContentRef::FromPath("footman.mdx")).empty());
+}
+
+TEST_CASE("A host's own animation list wins over the catalog", "[sc2catalog]") {
+    MapProvider provider = MakeProvider();
+    Sc2ModelCatalog catalog;
+    const auto zagara = ContentRef::FromPath("mods/a/assets/units/heroes/storm_hero_zagara_base/"
+                                             "storm_hero_zagara_base.m3");
+    const auto unknown = ContentRef::FromPath("maps/x/assets/thing.m3");
+    catalog.SetHostAnimations(zagara, {"assets/own.m3a"});
+    catalog.SetHostAnimations(unknown, {"assets/thing.m3a"});
+    // The host said so, so a provider change does not unsay it.
+    catalog.SetContentProvider(&provider);
+    REQUIRE(catalog.Prewarm());
+    CHECK(catalog.AnimationsFor(zagara) == std::vector<std::string>{"assets/own.m3a"});
+    // Slashes and case are a spelling, not a different model.
+    CHECK(catalog.AnimationsFor(ContentRef::FromPath("Maps\\X\\Assets\\Thing.m3")).size() == 1);
+    // This path only: the same model elsewhere still gets the catalog's answer.
+    CHECK(catalog.AnimationsFor(ContentRef::FromPath("Storm_Hero_Zagara_Base.m3")).size() == 2);
+
+    // Empty is an answer ("none"), not a gap for the catalog to fill.
+    catalog.SetHostAnimations(zagara, {});
+    CHECK(catalog.AnimationsFor(zagara).empty());
+}
+
+TEST_CASE("A host-supplied animation file that is missing is skipped", "[sc2catalog]") {
+    MapProvider provider; // no GameData and no `.m3a`, as on the web
+    Sc2ModelCatalog catalog;
+    catalog.SetContentProvider(&provider);
+    const auto model = ContentRef::FromPath("assets/thing.m3");
+    catalog.SetHostAnimations(model, {"assets/gone.m3a"});
+    M3ModelAdapter adapter{whiteout::m3::Model{}};
+    CHECK(catalog.Apply(adapter, model) == 0);
+    CHECK_FALSE(catalog.Loaded()); // answered without walking the storage
 }
 
 TEST_CASE("Changing the install drops the index", "[sc2catalog]") {

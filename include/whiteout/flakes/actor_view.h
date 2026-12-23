@@ -64,6 +64,13 @@ public:
     ///        @ref EvaluateAndApply.
     void SetRoleExternal();
 
+    /// @brief The model's extent as drawn at the origin, for camera framing:
+    ///        its mesh in bind pose, or the bounds it declares when it has no
+    ///        mesh. An animation can reach outside it. Returns `false` when
+    ///        there is neither.
+    /// @bind skip — out-parameter pair, a shape the emitters don't marshal.
+    bool ModelBounds(Vector3f& outMin, Vector3f& outMax) const;
+
     /// @brief World-space AABB of this actor's live corn-effect particles.
     ///
     /// A standalone `.pkb` / `.pkfx` has no mesh, so it has no static extent
@@ -84,6 +91,9 @@ public:
     std::vector<SequenceInfo> Sequences() const;
     i32 ActiveSequenceIndex() const;
     void SetActiveSequence(i32);
+    /// @brief Start the active sequence over, even one that has ended.
+    ///        @ref SetActiveSequence does nothing when the index is unchanged.
+    void RestartSequence();
     i32 AnimationTimeMs() const;
     void SetAnimationTimeMs(i32);
     /// @brief `true` once the actor has an `IAnimationSource` bound (i.e.

@@ -149,6 +149,12 @@ export class Instance {
         this._M._wf_actor_set_sequence(this._vh, this._handle, idx | 0);
         return this;
     }
+    // From the start again, including one that has ended.
+    restartSequence() {
+        if (this._handle) this._M._wf_actor_restart_sequence(this._vh, this._handle);
+        return this;
+    }
+    // 0 repeats every sequence; 1 and 2 play a one-shot once, as authored.
     setSequenceLoopMode(mode) {
         if (this._handle) this._M._wf_actor_set_loop_mode(this._vh, this._handle, mode | 0);
         return this;
@@ -249,6 +255,13 @@ export class Instance {
 // hosts don't branch: it just spawns through wf_spawn_effect, and keys on
 // its full path rather than a basename because nothing pre-pushed its
 // bytes into the provider — the AssetManager fetches it by path.
+// The provider key a model spawns under. An `.m3` keeps its whole path: several
+// StarCraft II mods and maps ship different models under one file name.
+export function spawnKey(src) {
+    const path = String(src).replaceAll('\\', '/');
+    return path.toLowerCase().endsWith('.m3') ? path : path.split('/').pop();
+}
+
 export class Model {
     constructor(viewer, src) {
         this._viewer = viewer;
@@ -256,13 +269,15 @@ export class Model {
         this.isEffect = isEffectPath(src);
         this._mdxKey = this.isEffect
             ? String(src).replaceAll('\\\\', '/')
-            : String(src).split(/[\\/]/).pop();
+            : spawnKey(src);
         this._instances = [];
         this.loaded = false;
         this.error = null;
         this._loadPromise = null;
     }
 
+    // TODO: fails for an `.m3`. Its template is not cached and load() has
+    // evicted the bytes, so a second spawn finds nothing to parse.
     addInstance() {
         if (!this.loaded) throw new Error('Model.addInstance() before load resolved');
         const M = this._viewer._module;
