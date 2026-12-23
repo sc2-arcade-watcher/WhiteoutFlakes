@@ -394,7 +394,9 @@ void ClipPlaylist::Advance(i32 nowMs, std::span<const SequenceInfo> seqs, bool f
         ClipRef c;
         c.sequence = idx;
         c.timeMs = w.frameMs;
-        c.elapsedMs = unwrapped < 0 ? 0 : unwrapped;
+        // A one-shot forced to repeat starts over each cycle. Left unwrapped it
+        // would run past its last key, where formats sampling this clock hold.
+        c.elapsedMs = nonLooping && forceLoop ? w.frameMs - seq.startMs : (std::max)(unwrapped, 0);
         c.weight = p.desc.weight * p.envelope;
         c.speed = p.desc.speed;
         c.loop = !nonLooping;

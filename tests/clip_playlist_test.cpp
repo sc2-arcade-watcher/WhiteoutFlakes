@@ -865,3 +865,24 @@ TEST_CASE("Restart re-bases global loops", "[clip_playlist]") {
     }
     REQUIRE(sawGlow);
 }
+
+// `.m3` samples `elapsedMs`, not the wrapped frame time: with only the latter
+// repeating, a forced one-shot played once and froze on its last key.
+TEST_CASE("A one-shot forced to loop restarts its elapsed clock", "[clip_playlist]") {
+    const std::vector<SequenceInfo> seqs = {Seq("Attack", 1000, 1800, /*nonLooping*/ true)};
+    ClipPlaylist pl;
+    pl.SetActiveSequence(0);
+    pl.Advance(0, seqs, true);
+    pl.Advance(1700, seqs, true);
+    REQUIRE(pl.Clips().size() == 1);
+    REQUIRE(pl.PrimaryTimeMs() == 1100);
+    REQUIRE(pl.Clips()[0].elapsedMs == 100);
+
+    // An authored loop keeps the unwrapped clock its tracks wrap for themselves.
+    const std::vector<SequenceInfo> looping = {Seq("Stand", 0, 800)};
+    ClipPlaylist authored;
+    authored.SetActiveSequence(0);
+    authored.Advance(0, looping, true);
+    authored.Advance(1700, looping, true);
+    REQUIRE(authored.Clips()[0].elapsedMs == 1700);
+}
