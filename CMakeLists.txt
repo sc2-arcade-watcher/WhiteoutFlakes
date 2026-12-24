@@ -1790,7 +1790,10 @@ endif()
 # UI surface at all. The entire block is gated on `NOT EMSCRIPTEN` (no
 # native windowing/audio/UI in the web build); the closing `endif()` sits
 # just before the Linux AppImage section.
-if(NOT EMSCRIPTEN)
+option(WDX_BUILD_VIEWER
+    "Build the standalone viewer and the tools beside it. OFF for a host that only links the engine."
+    ON)
+if(NOT EMSCRIPTEN AND WDX_BUILD_VIEWER)
 
 if(NOT WDX_ENABLE_IMGUI)
     message(FATAL_ERROR
@@ -2390,7 +2393,7 @@ endif()
 # (no special XDG lookup needed). The .desktop file + icon get installed to
 # AppDir/usr/share/{applications,icons/hicolor/256x256/apps}.
 # ============================================================================
-if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
+if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN AND WDX_BUILD_VIEWER)
     include(GNUInstallDirs)
 
     install(TARGETS WhiteoutFlakesStandalone
@@ -2456,7 +2459,7 @@ endif()
 # install_name_tool / hand-copy from the LunarG SDK) since it depends on
 # the runner's SDK install path. The CMake side just builds the skeleton.
 # ============================================================================
-if(APPLE)
+if(APPLE AND WDX_BUILD_VIEWER)
     # Mark the executable as a macOS bundle. CMake then arranges the build
     # output as `WhiteoutFlakes.app/Contents/MacOS/WhiteoutFlakes` directly
     # (no manual mkdir / mv needed).

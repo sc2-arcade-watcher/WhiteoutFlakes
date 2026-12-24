@@ -82,7 +82,7 @@ endforeach()
 
 # Stage the top-level LICENSE into the package — npm publish reads it
 # from the publish-tarball root to populate the package's listing page.
-configure_file("${CMAKE_SOURCE_DIR}/LICENSE"
+configure_file("${WhiteoutFlakes_SOURCE_DIR}/LICENSE"
                "${_wf_pkg_dir}/LICENSE" COPYONLY)
 
 # Expose the publish-ready dir to parent scope so the demo CMakeLists
@@ -95,10 +95,10 @@ set(WF_WEB_PACKAGE_DIR "${_wf_pkg_dir}" PARENT_SCOPE)
 # import.meta.url, so the layout below (./shaders/webgpu/... inside the
 # package) is what the JS fetches, and what an `npm install` consumer
 # gets without any extra wiring.
-if(EXISTS "${CMAKE_SOURCE_DIR}/prebuilt/shaders/webgpu")
+if(EXISTS "${WhiteoutFlakes_SOURCE_DIR}/prebuilt/shaders/webgpu")
     add_custom_command(TARGET wf_web POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${CMAKE_SOURCE_DIR}/prebuilt/shaders/webgpu"
+            "${WhiteoutFlakes_SOURCE_DIR}/prebuilt/shaders/webgpu"
             "${_wf_pkg_dir}/shaders/webgpu"
         COMMENT "Staging prebuilt WGSL .bls bundles into whiteout-js-viewer/shaders/webgpu"
     )

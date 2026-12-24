@@ -156,6 +156,7 @@ python tools/web_viewer/serve_nocache.py 8080   # then open http://localhost:808
 | `WDX_ENABLE_IMGUI`             | `ON`  | Engine-side BLS-backed Dear ImGui adapter + GLFW/Win32 frontends. |
 | `WDX_NFD_PORTAL`               | `ON`  | Linux file dialogs via xdg-desktop-portal (D-Bus); `OFF` uses GTK3. |
 | `WDX_BUILD_MAX_PLUGIN`         | `OFF` | Build the 3ds Max plugin (Windows; needs `-DMAX_VERSION=<year>`). |
+| `WDX_BUILD_VIEWER`             | `ON`  | Build the standalone viewer and the tools beside it; `OFF` when only linking the engine. |
 | `WDX_BUILD_CASC_SERVER`        | `OFF` | Build `wf_casc_server` — local dev replacement for Hive's CASC delivery. |
 | `WDX_BUILD_TESTS`              | `OFF` | Build the Catch2 unit tests under `tests/`. |
 
