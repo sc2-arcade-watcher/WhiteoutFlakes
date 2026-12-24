@@ -1407,6 +1407,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/animation/actor_eval.cpp
     src/renderer/animation/animation_driver.cpp
     src/renderer/animation/clip_playlist.cpp
+    src/renderer/animation/sequence_bounds.cpp
     src/renderer/frame_ticker.cpp
     src/renderer/model/model_loader.cpp
     src/renderer/model/model_template.cpp

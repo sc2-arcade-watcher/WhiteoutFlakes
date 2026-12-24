@@ -71,6 +71,14 @@ public:
     /// @bind skip — out-parameter pair, a shape the emitters don't marshal.
     bool ModelBounds(Vector3f& outMin, Vector3f& outMax) const;
 
+    /// @brief The same extent over one pass of an animation, less the few
+    ///        percent of the mesh that flies furthest (a death's debris).
+    ///        Measured on each call, by posing the model a dozen times.
+    ///        Returns `false` for a format this is not implemented for: only
+    ///        `.m3` is so far.
+    /// @bind skip — out-parameter pair, a shape the emitters don't marshal.
+    bool SequenceBounds(i32 sequence, Vector3f& outMin, Vector3f& outMax) const;
+
     /// @brief World-space AABB of this actor's live corn-effect particles.
     ///
     /// A standalone `.pkb` / `.pkfx` has no mesh, so it has no static extent

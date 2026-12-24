@@ -2202,6 +2202,8 @@ Actor* ModelLoader::SpawnUnitFromSource(std::shared_ptr<IModelSource> source,
     // template, so it takes them from the same Build() snapshot.
     actor->bounds = data.bounds;
     actor->meshBounds = MeshBounds(data.meshes);
+    actor->boneExtents =
+        animation::BoneExtents(data.meshes, data.skinWeights, data.skeleton.nodeCount);
     // Only `.m3` and `.app` carry cloth, and both spawn here — the template
     // path never sees a source with a soft-body solver behind it.
     for (auto& c : data.clothOverlays) {

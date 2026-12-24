@@ -2,6 +2,7 @@
 
 #include "../gfx/gfx.h"
 #include "animation/animation_driver.h"
+#include "animation/sequence_bounds.h"
 #include "effects/event_emitter_pool.h"
 #if WDX_ENABLE_D3
 #include "effects/d3_attachment_pool.h"
@@ -101,6 +102,10 @@ struct Actor {
     // model has — for StarCraft II that includes its death, which can be
     // several times the size of the model standing still.
     ModelBounds meshBounds;
+
+    // What each bone moves, for measuring how far an animation reaches. Empty
+    // for formats whose skinning is not read that way; see BoneExtents.
+    std::vector<animation::BoneExtent> boneExtents;
 
     // Which shading model draws this actor's surfaces, when it is not the one
     // the active profile selects. `None` means "ask the profile", which is

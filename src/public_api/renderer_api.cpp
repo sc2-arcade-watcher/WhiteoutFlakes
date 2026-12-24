@@ -699,26 +699,45 @@ DebugViewFamily ActorView::DebugFamily() const {
     return Svc(impl_).DebugFamilyOf(handle_);
 }
 
-bool ActorView::ModelBounds(Vector3f& outMin, Vector3f& outMax) const {
-    auto* a = FindActor(impl_, handle_);
-    if (!a)
-        return false;
-    const auto& bounds = a->meshBounds.valid ? a->meshBounds : a->bounds;
+namespace {
+
+/// A model-space box as the renderer draws it with the actor at the origin.
+bool ToRendererBox(const renderer::model::Actor& actor, const renderer::model::ModelBounds& bounds,
+                   Vector3f& outMin, Vector3f& outMax) {
     if (!bounds.valid)
         return false;
     Vector3f lo = bounds.min, hi = bounds.max;
     // Same conversion as tools/common's FrameCameraToModel: a signed axis
     // permutation can swap which corner is the minimum.
-    if (a->sourceSpace != kDefaultCoordSpace) {
-        const Vector3f p = CoordinateSystem::ToDefault(a->sourceSpace, lo);
-        const Vector3f q = CoordinateSystem::ToDefault(a->sourceSpace, hi);
+    if (actor.sourceSpace != kDefaultCoordSpace) {
+        const Vector3f p = CoordinateSystem::ToDefault(actor.sourceSpace, lo);
+        const Vector3f q = CoordinateSystem::ToDefault(actor.sourceSpace, hi);
         lo = {(std::min)(p.x, q.x), (std::min)(p.y, q.y), (std::min)(p.z, q.z)};
         hi = {(std::max)(p.x, q.x), (std::max)(p.y, q.y), (std::max)(p.z, q.z)};
     }
-    const f32 s = a->worldScale > 0.0f ? a->worldScale : 1.0f;
+    const f32 s = actor.worldScale > 0.0f ? actor.worldScale : 1.0f;
     outMin = {lo.x * s, lo.y * s, lo.z * s};
     outMax = {hi.x * s, hi.y * s, hi.z * s};
     return true;
+}
+
+} // namespace
+
+bool ActorView::ModelBounds(Vector3f& outMin, Vector3f& outMax) const {
+    const auto* a = FindActor(impl_, handle_);
+    return a && ToRendererBox(*a, a->meshBounds.valid ? a->meshBounds : a->bounds, outMin, outMax);
+}
+
+bool ActorView::SequenceBounds(i32 sequence, Vector3f& outMin, Vector3f& outMax) const {
+    const auto* a = FindActor(impl_, handle_);
+    const auto source = a ? a->animation.Source() : nullptr;
+    const auto skinning = a ? a->render.skinning.SharedData() : nullptr;
+    if (!source || !skinning)
+        return false;
+    return ToRendererBox(*a,
+                         renderer::animation::SequenceBounds(*source, sequence, a->boneExtents,
+                                                             skinning->inverseBindMatrices),
+                         outMin, outMax);
 }
 
 bool ActorView::EffectBounds(i32 emitterId, Vector3f& outMin, Vector3f& outMax) const {

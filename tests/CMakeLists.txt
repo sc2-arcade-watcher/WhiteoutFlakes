@@ -215,6 +215,8 @@ if(WDX_ENABLE_M3)
     wdx_add_test(m3_blend_test m3_blend_test.cpp)
     # Skeleton + palettes. Mostly guards the *absence* of a per-vertex decode.
     wdx_add_test(m3_skinning_test m3_skinning_test.cpp)
+    # How far an animation reaches, for camera framing.
+    wdx_add_test(sequence_bounds_test sequence_bounds_test.cpp)
     # Non-bone channels: hierarchical bone visibility, geoset gating, lights.
     wdx_add_test(m3_billboard_test m3_billboard_test.cpp)
     wdx_add_test(m3_channels_test m3_channels_test.cpp)
