@@ -35,6 +35,8 @@ ESM only. The entry point top-level-`await`s the wasm module, so import it from
 a `<script type="module">` or a bundler that supports top-level await.
 `wf-core.wasm` and `shaders/webgpu/*.bls` are fetched at run time relative to the
 module's own URL, so a bundler must emit them as assets rather than inline them.
+Their URLs carry the build (`?v=<hash>`, from `wf-build.js`), so a server may let
+browsers keep them for good. Have it revalidate the package's other `.js` files.
 
 ## The UI shell
 
@@ -92,6 +94,10 @@ model.addInstance().setSequence('Stand - 1').setTeamColor(0);
 `load()` resolves once the model has spawned; its textures keep arriving after
 that, swapping in as they land. A `pathSolver` may return a single URL or an
 array of candidates, tried in order until one answers.
+
+`fitCamera(instance, { rest, sequence, follow })` frames a model. Give it the
+index of the usual animation and of the one playing to make room for both
+(`.m3` only); with `follow`, a camera the visitor has moved is left alone.
 
 **Viewer** — `init` · `load` · `loadModel` · `setPathSolver` · `setBackground` ·
 `setHdMode` / `setForceHd` · `setLightingMode` · `setShowGrid` ·

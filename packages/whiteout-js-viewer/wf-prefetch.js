@@ -2,6 +2,8 @@
 // DNC unit, event-data SLKs) that wf_init reads before any model loads.
 // Bytes go into FetchContentProvider via _wf_provider_put.
 
+import { BUILD } from './wf-build.js';
+
 const VS_SHADERS = ['foliage', 'gritty_hd', 'hd', 'imgui', 'popcornfx',
                     'sd_highspec', 'sd_on_hd', 'sprite', 'terrain', 'toon_hd'];
 // bloomextract/bloomcombine back PostProcessService's bloom and depthoffield
@@ -172,7 +174,7 @@ export async function prefetchShaders(viewer) {
         ...PS_SHADERS.map(n => `shaders/webgpu/ps/${n}.bls`),
     ];
     await Promise.all(paths.map(async (path) => {
-        const url = new URL('./' + path, import.meta.url).href;
+        const url = new URL(`./${path}?v=${BUILD}`, import.meta.url).href;
         const res = await fetchResult(url);
         if (!res) { console.warn('[wf] prefetch FAIL ' + path); return; }
         putBytes(viewer, path, res.bytes);

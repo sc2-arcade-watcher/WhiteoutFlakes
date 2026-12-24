@@ -9,8 +9,11 @@ import { pumpAssetNeeds, retryFailedAssets } from './wf-asset-pump.js';
 import { prefetchEngineAssets, prefetchShaders } from './wf-prefetch.js';
 import { cascContentsUrl, directUrl, requestName } from './hive-resolve.js';
 
-// Cache-bust the module URL — the ES module map ignores HTTP no-store.
-const { default: createModule } = await import(`./wf-core.js?t=${Date.now()}`);
+import { BUILD } from './wf-build.js';
+
+// The runtime's two files only work as a pair, so both carry the build they
+// came from: a new build is always fetched, an unchanged one never again.
+const { default: createModule } = await import(`./wf-core.js?v=${BUILD}`);
 
 // Web Crypto caps getRandomValues at 64 KiB/call; Emscripten asks for
 // ~294 KiB at startup. Chunk the native API once, on module load.
@@ -220,6 +223,7 @@ export class WhiteoutViewer {
             console.error('[wf] uncaptured GPU error:', e.error);
         });
         device.lost.then((info) => {
+            if (info.reason === 'destroyed') return; // by dispose()
             console.error('[wf] device lost:', info.reason, info.message);
         });
         this._device = device;
@@ -259,11 +263,11 @@ export class WhiteoutViewer {
                         // (e.g. /whiteout-js-viewer/), a document-relative
                         // './wf-core.wasm' would mis-resolve to the host root.
                         const url = new URL(
-                            './wf-core.wasm?t=' + Date.now(),
+                            './wf-core.wasm?v=' + BUILD,
                             import.meta.url).href;
                         trace('iw: streaming fetch+compile of ' + url + ' @' + elapsed());
                         const { module, instance } = await WebAssembly.instantiateStreaming(
-                            fetch(url, { cache: 'no-store' }), imports);
+                            fetch(url), imports);
                         trace('iw: streaming compile+instantiate done @' + elapsed());
                         success(instance, module);
                     })().catch((e) => trace('iw: ERR ' + (e && e.message || e)));
@@ -560,7 +564,8 @@ export class WhiteoutViewer {
 
     resetCamera() {
         // Back to the fitted view once a host has asked for one.
-        if (this.fitCamera(this._fitted)) return;
+        const { instance, ...sequences } = this._fitted || {};
+        if (this.fitCamera(instance, sequences)) return;
         if (this._handle) this._module._wf_camera_reset(this._handle);
     }
     // Turn the camera as a drag of this many pixels would.
@@ -576,11 +581,17 @@ export class WhiteoutViewer {
     // Frame all of `instance` in the canvas, from the default angle. False
     // when the model carries no size to fit, which leaves the camera alone.
     // From then on resetCamera() and a double-click return to this view.
-    fitCamera(instance) {
+    //
+    // An animation can reach outside the model's resting shape. Name the one
+    // playing (`sequence`) and the usual one (`rest`), by index, to make room
+    // for both. `follow` is for a change of animation: it keeps the angle, and
+    // leaves a camera the visitor has zoomed or panned where it is.
+    fitCamera(instance, { rest = -1, sequence = -1, follow = false } = {}) {
         if (!this._handle || !instance || !instance._handle) return false;
-        this._fitted = instance;
+        this._fitted = { instance, rest, sequence };
         const aspect = this.canvas.width / Math.max(1, this.canvas.height);
-        return this._module._wf_camera_fit(this._handle, instance._handle, aspect) === 1;
+        return this._module._wf_camera_fit(this._handle, instance._handle, aspect,
+                                           rest, sequence, follow ? 1 : 0) === 1;
     }
     // Wheel-equivalent zoom in detent steps; positive pulls the camera in.
     // For on-screen +/- buttons, where there is no wheel to listen to.
@@ -617,6 +628,9 @@ export class WhiteoutViewer {
             this._module._wf_destroy(this._handle);
             this._handle = 0;
         }
+        // Frees all it holds on the graphics card now, not when collected.
+        if (this._device) this._device.destroy();
+        this._device = null;
     }
 
     // ---- model load internals -----------------------------------------

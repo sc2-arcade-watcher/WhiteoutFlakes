@@ -31,6 +31,9 @@ struct WfRenderer {
     // Mirrors desktop viewer's activeCameraPresetIdx_ + animator pair.
     std::uint32_t cameraPresetActor = 0;
     int           cameraPresetIdx   = -1;
+    // Where wf_camera_fit last put the camera, to tell whether it was moved.
+    float                      fitDistance = 0.0f;
+    whiteout::flakes::Vector3f fitTarget{};
 };
 
 // Last facade-level error. -fno-exceptions, so genuine deps errors

@@ -6,7 +6,7 @@
 #   whiteout-js-viewer/
 #     package.json, README.md
 #     index.js, hive-app.js, wf-*.js, web-audio.js   (copied from this dir)
-#     wf-core.js, wf-core.wasm                       (built by wf_web)
+#     wf-core.js, wf-core.wasm, wf-build.js          (built by wf_web)
 #
 # The directory above is what gets `npm publish`'d. The web_viewer demo
 # (tools/web_viewer/) copies index.html + sw.js next to it for the dev
@@ -105,3 +105,10 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/prebuilt/shaders/webgpu")
 else()
     message(WARNING "prebuilt/shaders/webgpu missing — wasm build will have no shader bundles to serve")
 endif()
+
+# wf-build.js names the build by its content, for the URLs the package loads the
+# runtime and shaders from. Last, so it sees the shaders staged above.
+add_custom_command(TARGET wf_web POST_BUILD
+    COMMAND ${CMAKE_COMMAND} "-DDIR=${_wf_pkg_dir}" -P "${CMAKE_CURRENT_SOURCE_DIR}/stamp-build.cmake"
+    COMMENT "Stamping wf-build.js"
+)
